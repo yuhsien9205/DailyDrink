@@ -1,0 +1,470 @@
+import React, { useState, useEffect, useMemo } from 'react';
+import { 
+  Coffee, Plus, Trash2, ChevronLeft, ChevronRight, 
+  Leaf, Star, Calendar, Wallet, 
+  TrendingUp, Award, Coins, Sun, GlassWater, BarChart3, List, ThumbsUp,
+  FileText, Search
+} from 'lucide-react';
+
+const App = () = {
+   --- 輔助函式 ---
+  const getTodayStr = (date) = {
+    if (!date) return ;
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, '0');
+    const d = String(date.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  };
+
+   --- 狀態管理 ---
+  const [selectedDate, setSelectedDate] = useState(new Date(2026, 0, 1));
+  const [currentMonth, setCurrentMonth] = useState(new Date().getMonth()); 
+  const [activeTab, setActiveTab] = useState('calendar');  calendar, analytics, list
+  const [searchTerm, setSearchTerm] = useState();
+  const [records, setRecords] = useState(() = {
+    try {
+      const saved = localStorage.getItem('shouyao-2026-v12');
+      return saved  JSON.parse(saved)  {};
+    } catch (e) {
+      return {};
+    }
+  });
+
+   自動保存
+  useEffect(() = {
+    localStorage.setItem('shouyao-2026-v12', JSON.stringify(records));
+  }, [records]);
+
+  const iceOptions = [無法調整, 正常, 少冰, 微冰, 去冰, 常溫, 熱];
+  const sugarOptions = [無法調整, 全糖, 半糖, 微糖, 一分糖, 無糖];
+  const monthNames = [一月, 二月, 三月, 四月, 五月, 六月, 七月, 八月, 九月, 十月, 十一月, 十二月];
+
+  const dateKey = getTodayStr(selectedDate);
+  const dayRecords = records[dateKey]  [];
+
+   --- 邏輯功能 ---
+  const addRecord = () = {
+    if (dayRecords.length = 3) return;
+    const newRecord = {
+      id Date.now(),
+      shop ,
+      item ,
+      type self, 
+      price ,
+      ecoCup false,
+      rating 5,
+      ice 微冰,
+      sugar 微糖,
+    };
+    setRecords(prev = ({ ...prev, [dateKey] [...(prev[dateKey]  []), newRecord] }));
+  };
+
+  const updateRecord = (id, field, value) = {
+    setRecords(prev = {
+      const dayArr = prev[dateKey]  [];
+      const updated = dayArr.map(r = r.id === id  { ...r, [field] value }  r);
+      return { ...prev, [dateKey] updated };
+    });
+  };
+
+  const deleteRecord = (id) = {
+    setRecords(prev = {
+      const dayArr = prev[dateKey]  [];
+      const updated = dayArr.filter(r = r.id !== id);
+      return { ...prev, [dateKey] updated };
+    });
+  };
+
+   --- 統計與推薦計算 ---
+  const stats = useMemo(() = {
+    let totalCups = 0;
+    let totalSpend = 0;
+    let totalSaved = 0;
+    const shopCounts = {};
+    const itemCounts = {};
+    const monthlyData = Array(12).fill(0).map(() = ({ count 0, spend 0, drinkDays new Set() }));
+    const allDrinkDays = new Set();
+    const drinkRatings = {}; 
+    const allRecordsList = [];
+
+     排序日期以便於清單顯示
+    const sortedDates = Object.keys(records).sort((a, b) = new Date(b) - new Date(a));
+
+    sortedDates.forEach((dateStr) = {
+      const dayArr = records[dateStr];
+      if (!Array.isArray(dayArr)  dayArr.length === 0) return;
+      
+      const parts = dateStr.split('-');
+      const y = parseInt(parts[0]);
+      const m = parseInt(parts[1]) - 1;
+      if (y !== 2026) return;
+
+      allDrinkDays.add(dateStr);
+
+      dayArr.forEach(r = {
+        totalCups++;
+        
+         加入總清單
+        allRecordsList.push({ ...r, date dateStr });
+
+        if (m = 0 && m  12) {
+          monthlyData[m].count++;
+          monthlyData[m].drinkDays.add(dateStr);
+        }
+
+        if (r.shop) shopCounts[r.shop] = (shopCounts[r.shop]  0) + 1;
+        if (r.item) {
+          const itemKey = r.item.trim();
+          if (itemKey) {
+            itemCounts[itemKey] = (itemCounts[itemKey]  0) + 1;
+            const fullKey = `${r.shop} - ${itemKey}`;
+            if (!drinkRatings[fullKey]) {
+              drinkRatings[fullKey] = { totalRating 0, count 0, shop r.shop, item itemKey };
+            }
+            drinkRatings[fullKey].totalRating += (r.rating  0);
+            drinkRatings[fullKey].count += 1;
+          }
+        }
+
+        let price = parseFloat(r.price)  0;
+        let discount = r.ecoCup  5  0;
+        if (r.type === 'self') {
+          const finalPrice = Math.max(0, price - discount);
+          totalSpend += finalPrice;
+          if (m = 0 && m  12) monthlyData[m].spend += finalPrice;
+        }
+        totalSaved += discount;
+      });
+    });
+
+    const today = new Date();
+    const is2026 = today.getFullYear() === 2026;
+    let daysPassed = is2026  (Math.floor((today - new Date(2026, 0, 1))  (1000  60  60  24)) + 1)  (today.getFullYear()  2026  365  0);
+    const noDrinkDaysTotal = Math.max(0, daysPassed - allDrinkDays.size);
+
+    const topShops = Object.entries(shopCounts).sort((a, b) = b[1] - a[1]).slice(0, 5);
+    const topItems = Object.entries(itemCounts).sort((a, b) = b[1] - a[1]).slice(0, 5);
+    
+    const recommendations = Object.values(drinkRatings)
+      .map(d = ({ ...d, avgRating d.totalRating  d.count }))
+      .sort((a, b) = (b.avgRating !== a.avgRating)  (b.avgRating - a.avgRating)  (b.count - a.count))
+      .slice(0, 3);
+
+    return { 
+      totalCups, totalSpend, totalSaved, monthlyData, 
+      topShops, topItems, noDrinkDaysTotal, recommendations, allRecordsList
+    };
+  }, [records]);
+
+   日曆邏輯
+  const daysInMonth = (month) = new Date(2026, month + 1, 0).getDate();
+  const firstDayOfMonth = (month) = new Date(2026, month, 1).getDay();
+  const getDayColor = (count) = {
+    if (count === 1) return 'bg-[#E0E7E1] text-[#7A8C7D]'; 
+    if (count === 2) return 'bg-[#BCCABE] text-white';     
+    if (count === 3) return 'bg-[#94A697] text-white';     
+    return 'bg-white border-[#F0EDE9] text-[#B8B2AC] hoverbg-[#F9F8F6]';
+  };
+
+   篩選清單
+  const filteredList = useMemo(() = {
+    if (!searchTerm) return stats.allRecordsList;
+    return stats.allRecordsList.filter(r = 
+      r.shop.toLowerCase().includes(searchTerm.toLowerCase())  
+      r.item.toLowerCase().includes(searchTerm.toLowerCase())
+    );
+  }, [searchTerm, stats.allRecordsList]);
+
+  return (
+    div className=min-h-screen bg-[#F7F3F0] p-4 mdp-8 font-sans text-[#6B645E]
+      header className=max-w-6xl mx-auto mb-8 flex flex-col mdflex-row justify-between items-center gap-6
+        div className=flex items-center gap-3
+          div className=bg-[#BCCABE] p-3 rounded-2xl shadow-sm rotate-3
+            Coffee className=text-white size={28} 
+          div
+          div
+            h1 className=text-3xl font-black text-[#8A9B8E] tracking-tight2026 喝手搖h1
+            p className=text-[#B8B2AC] text-xs font-bold uppercase tracking-widestSweet Diary & Statsp
+          div
+        div
+        
+        div className=flex bg-white rounded-2xl p-1.5 shadow-sm border border-[#EBE6E1] overflow-x-auto no-scrollbar
+          button onClick={() = setActiveTab('calendar')} className={`whitespace-nowrap px-4 mdpx-6 py-2 rounded-xl text-sm font-black transition-all flex items-center gap-2 ${activeTab === 'calendar'  'bg-[#BCCABE] text-white shadow-md'  'text-[#B8B2AC]'}`}Calendar size={16}  紀錄日誌button
+          button onClick={() = setActiveTab('list')} className={`whitespace-nowrap px-4 mdpx-6 py-2 rounded-xl text-sm font-black transition-all flex items-center gap-2 ${activeTab === 'list'  'bg-[#8A9B8E] text-white shadow-md'  'text-[#B8B2AC]'}`}FileText size={16}  年度清單button
+          button onClick={() = setActiveTab('analytics')} className={`whitespace-nowrap px-4 mdpx-6 py-2 rounded-xl text-sm font-black transition-all flex items-center gap-2 ${activeTab === 'analytics'  'bg-[#D9B4A7] text-white shadow-md'  'text-[#B8B2AC]'}`}TrendingUp size={16}  年度分析button
+        div
+      header
+
+      main className=max-w-6xl mx-auto
+        {activeTab === 'calendar' && (
+          div className=flex flex-col gap-8
+            { 本月數據概覽 }
+            div className=grid grid-cols-3 gap-4
+              div className=bg-white rounded-[2rem] p-4 shadow-sm border border-[#EBE6E1] flex flex-col items-center justify-center text-center
+                div className=w-10 h-10 bg-[#EAE7E2] rounded-xl flex items-center justify-center text-[#8E8781] mb-2Coins size={20} div
+                p className=text-[10px] font-bold text-[#B8B2AC] uppercase tracking-tighter本月花費 (實付)p
+                p className=text-lg mdtext-2xl font-black text-[#8E8781]${stats.monthlyData[currentMonth].spend  0}p
+              div
+              div className=bg-white rounded-[2rem] p-4 shadow-sm border border-[#EBE6E1] flex flex-col items-center justify-center text-center
+                div className=w-10 h-10 bg-[#E0E7E1] rounded-xl flex items-center justify-center text-[#7A8C7D] mb-2Sun size={20} div
+                p className=text-[10px] font-bold text-[#B8B2AC] uppercase tracking-tighter無飲天數p
+                p className=text-lg mdtext-2xl font-black text-[#BCCABE]{daysInMonth(currentMonth) - (stats.monthlyData[currentMonth].drinkDays.size  0)}p
+              div
+              div className=bg-white rounded-[2rem] p-4 shadow-sm border border-[#EBE6E1] flex flex-col items-center justify-center text-center
+                div className=w-10 h-10 bg-[#F5E6E1] rounded-xl flex items-center justify-center text-[#D9B4A7] mb-2GlassWater size={20} div
+                p className=text-[10px] font-bold text-[#B8B2AC] uppercase tracking-tighter飲用杯數p
+                p className=text-lg mdtext-2xl font-black text-[#D9B4A7]{stats.monthlyData[currentMonth].count  0}p
+              div
+            div
+
+            div className=grid grid-cols-1 lggrid-cols-12 gap-8
+              div className=lgcol-span-8 order-1 flex flex-col gap-6
+                { 推薦 Top 3 }
+                div className=bg-white rounded-[2.5rem] p-6 shadow-sm border border-[#EBE6E1]
+                   h3 className=text-xs font-black text-[#6B645E] mb-4 flex items-center gap-2
+                     ThumbsUp size={16} className=text-[#D9B4A7]  值得回購 Top 3 (歷史最高評分)
+                   h3
+                   div className=grid grid-cols-1 mdgrid-cols-3 gap-4
+                     {stats.recommendations.map((rec, i) = (
+                       div key={i} className=flex flex-col gap-1 p-3 bg-[#F9F8F6] rounded-2xl border border-[#EBE6E1]
+                         div className=flex justify-between items-start
+                           div className=flex flex-col overflow-hidden
+                             span className=text-[9px] font-black text-[#B8B2AC] truncate{rec.shop}span
+                             span className=text-[11px] font-bold text-[#6B645E] truncate{rec.item}span
+                           div
+                           div className=flex items-center gap-1 bg-white px-2 py-0.5 rounded-full border border-[#EBE6E1] shrink-0
+                             Star size={10} className=fill-[#EFC371] text-[#EFC371] 
+                             span className=text-[10px] font-black text-[#EFC371]{rec.avgRating.toFixed(1)}span
+                           div
+                         div
+                       div
+                     ))}
+                     {stats.recommendations.length === 0 && p className=col-span-3 text-center py-2 text-[10px] font-bold text-[#B8B2AC] italic多寫點評論來產生推薦吧！p}
+                   div
+                div
+
+                { 日曆 }
+                div className=bg-white rounded-[2.5rem] shadow-xl border border-[#EBE6E1] overflow-hidden
+                  div className=p-6 bg-[#BCCABE] text-white flex items-center justify-between
+                    button onClick={() = setCurrentMonth(prev = Math.max(0, prev - 1))} className=hoverbg-white20 p-2 rounded-full transitionChevronLeft button
+                    h2 className=text-xl font-black italic{monthNames[currentMonth]} 2026h2
+                    button onClick={() = setCurrentMonth(prev = Math.min(11, prev + 1))} className=hoverbg-white20 p-2 rounded-full transitionChevronRight button
+                  div
+                  div className=p-8
+                    div className=grid grid-cols-7 mb-6 text-center text-[10px] font-black text-[#B8B2AC] uppercase tracking-tighter
+                      {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(d = div key={d}{d}div)}
+                    div
+                    div className=grid grid-cols-7 gap-3
+                      {[...Array(firstDayOfMonth(currentMonth))].map((_, i) = div key={i}div)}
+                      {[...Array(daysInMonth(currentMonth))].map((_, i) = {
+                        const day = i + 1;
+                        const date = new Date(2026, currentMonth, day);
+                        const key = getTodayStr(date);
+                        const dayCount = (records[key]  []).length;
+                        const isSelected = dateKey === key;
+                        return (
+                          button key={day} onClick={() = setSelectedDate(date)} className={`aspect-square rounded-2xl flex items-center justify-center transition-all border text-sm font-black ${getDayColor(dayCount)} ${isSelected  'ring-4 ring-[#E0E7E1] border-[#BCCABE] scale-110 z-10'  ''}`}
+                            {day}
+                          button
+                        );
+                      })}
+                    div
+                  div
+                div
+              div
+
+              { 編輯區 }
+              div className=lgcol-span-4 order-2
+                div className=bg-white rounded-[2.5rem] p-7 shadow-xl border border-[#EBE6E1] min-h-[500px]
+                  h3 className=text-xl font-black text-[#6B645E] mb-1{selectedDate.getDate()}日 紀錄h3
+                  p className=text-[10px] font-bold text-[#B8B2AC] uppercase tracking-widest mb-6{monthNames[currentMonth]}  2026p
+                  div className=space-y-6
+                    {dayRecords.map((record, index) = (
+                      div key={record.id} className=p-5 bg-[#F9F8F6] rounded-3xl relative border border-[#EBE6E1]
+                        button onClick={() = deleteRecord(record.id)} className=absolute -top-2 -right-2 w-7 h-7 bg-white border border-[#EBE6E1] rounded-full flex items-center justify-center text-[#B8B2AC] hovertext-red-400 shadow-smTrash2 size={14} button
+                        div className=flex items-center gap-3 mb-4 border-b border-[#EBE6E1] pb-2
+                          span className=w-5 h-5 bg-[#BCCABE] text-white rounded-lg flex items-center justify-center text-[10px] font-black{index + 1}span
+                          input placeholder=店名 className=flex-1 bg-transparent text-sm font-bold outline-none value={record.shop} onChange={(e) = updateRecord(record.id, 'shop', e.target.value)} 
+                        div
+                        input placeholder=飲品名稱... className=w-full bg-white rounded-xl px-4 py-2 text-xs mb-4 border border-[#EBE6E1] outline-none value={record.item} onChange={(e) = updateRecord(record.id, 'item', e.target.value)} 
+                        div className=flex items-center justify-between mb-4
+                          div className=flex bg-white rounded-lg p-1 border border-[#EBE6E1]
+                            {['self', 'free'].map(t = (button key={t} onClick={() = updateRecord(record.id, 'type', t)} className={`px-3 py-1 rounded-md text-[10px] font-black transition ${record.type === t  'bg-[#D9B4A7] text-white'  'text-[#B8B2AC]'}`}{t === 'self'  '自費'  '免費'}button))}
+                          div
+                          {record.type === 'self' && (
+                            div className=flex items-center border border-[#EBE6E1] rounded-lg px-2 bg-white h-8
+                              span className=text-[10px] font-bold text-[#B8B2AC] mr-1$span
+                              input type=number className=w-12 text-xs font-black outline-none bg-transparent value={record.price} onChange={(e) = updateRecord(record.id, 'price', e.target.value)} 
+                            div
+                          )}
+                        div
+                        button onClick={() = updateRecord(record.id, 'ecoCup', !record.ecoCup)} className={`w-full h-9 rounded-xl flex items-center justify-center gap-2 font-black text-[10px] mb-4 border transition-all ${record.ecoCup  'bg-[#BCCABE] border-[#BCCABE] text-white'  'bg-white border-[#EBE6E1] text-[#7A8C7D]'}`}Leaf size={14}  使用環保杯（折抵 $5）button
+                        div className=space-y-3 mb-4
+                          div
+                            span className=text-[9px] font-black text-[#B8B2AC] uppercase ml-1 block mb-1冰塊span
+                            div className=flex overflow-x-auto gap-1 no-scrollbar
+                              {iceOptions.map(o = (button key={o} onClick={() = updateRecord(record.id, 'ice', o)} className={`whitespace-nowrap px-3 py-1 rounded-lg text-[9px] font-bold border transition-all ${record.ice === o  'bg-[#BCCABE] text-white border-[#BCCABE]'  'bg-white border-[#EBE6E1] text-[#B8B2AC]'}`}{o}button))}
+                            div
+                          div
+                          div
+                            span className=text-[9px] font-black text-[#B8B2AC] uppercase ml-1 block mb-1甜度span
+                            div className=flex overflow-x-auto gap-1 no-scrollbar
+                              {sugarOptions.map(o = (button key={o} onClick={() = updateRecord(record.id, 'sugar', o)} className={`whitespace-nowrap px-3 py-1 rounded-lg text-[9px] font-bold border transition-all ${record.sugar === o  'bg-[#BCCABE] text-white border-[#BCCABE]'  'bg-white border-[#EBE6E1] text-[#B8B2AC]'}`}{o}button))}
+                            div
+                          div
+                        div
+                        div className=flex justify-center gap-2 border-t border-[#EBE6E1] pt-3
+                          {[1,2,3,4,5].map(s = (Star key={s} size={16} onClick={() = updateRecord(record.id, 'rating', s)} className={`cursor-pointer transition-all ${s = record.rating  'fill-[#EFC371] text-[#EFC371]'  'text-[#EBE6E1]'}`} ))}
+                        div
+                      div
+                    ))}
+                    {dayRecords.length  3 && (
+                      button onClick={addRecord} className=w-full py-10 border-2 border-dashed border-[#EBE6E1] rounded-[2rem] text-[#B8B2AC] hoverbg-white hovertext-[#BCCABE] transition-all flex flex-col items-center justify-center gap-2 bg-[#F9F8F6]50Plus size={20} span className=text-[10px] font-black uppercase tracking-widest新增紀錄spanbutton
+                    )}
+                  div
+                div
+              div
+            div
+          div
+        )}
+
+        {activeTab === 'list' && (
+          div className=bg-white rounded-[2.5rem] shadow-xl border border-[#EBE6E1] overflow-hidden animate-in fade-in slide-in-from-bottom-4 duration-500
+            div className=p-8 border-b border-[#EBE6E1] flex flex-col mdflex-row justify-between items-center gap-4
+              div
+                h2 className=text-2xl font-black text-[#8A9B8E]2026 年度手搖清單h2
+                p className=text-xs font-bold text-[#B8B2AC] uppercase tracking-widestTotal {stats.allRecordsList.length} drinks recordedp
+              div
+              div className=relative w-full mdw-64
+                Search size={16} className=absolute left-4 top-12 -translate-y-12 text-[#B8B2AC] 
+                input 
+                  type=text 
+                  placeholder=搜尋店家或品項... 
+                  className=w-full pl-10 pr-4 py-2 bg-[#F9F8F6] rounded-xl border border-[#EBE6E1] text-sm outline-none focusring-2 focusring-[#8A9B8E]20
+                  value={searchTerm}
+                  onChange={(e) = setSearchTerm(e.target.value)}
+                
+              div
+            div
+            div className=overflow-x-auto
+              table className=w-full text-left border-collapse
+                thead
+                  tr className=bg-[#F9F8F6] text-[10px] font-black text-[#B8B2AC] uppercase tracking-widest border-b border-[#EBE6E1]
+                    th className=px-6 py-4日期th
+                    th className=px-6 py-4店家th
+                    th className=px-6 py-4品項th
+                    th className=px-6 py-4規格th
+                    th className=px-6 py-4價格th
+                    th className=px-6 py-4 text-center評分th
+                  tr
+                thead
+                tbody className=divide-y divide-[#F0EDE9]
+                  {filteredList.map((r, idx) = (
+                    tr key={idx} className=hoverbg-[#FDFCFB] transition-colors
+                      td className=px-6 py-4 text-xs font-bold text-[#B8B2AC]{r.date}td
+                      td className=px-6 py-4 text-sm font-black text-[#6B645E]{r.shop  '未命名店家'}td
+                      td className=px-6 py-4 text-sm font-bold text-[#8E8781]
+                        {r.item  '未命名品項'}
+                        {r.ecoCup && Leaf size={12} className=inline ml-1 text-[#7A8C7D] }
+                      td
+                      td className=px-6 py-4 text-[10px] font-bold text-[#B8B2AC]
+                        span className=bg-[#EAE7E2] px-2 py-0.5 rounded mr-1{r.ice}span
+                        span className=bg-[#EAE7E2] px-2 py-0.5 rounded{r.sugar}span
+                      td
+                      td className=px-6 py-4 text-xs font-black text-[#6B645E]
+                        {r.type === 'free'  '免費'  `$${r.price  0}`}
+                      td
+                      td className=px-6 py-4
+                        div className=flex justify-center gap-0.5
+                          {[...Array(5)].map((_, i) = (
+                            Star key={i} size={10} className={`${i  (r.rating  0)  'fill-[#EFC371] text-[#EFC371]'  'text-[#EBE6E1]'}`} 
+                          ))}
+                        div
+                      td
+                    tr
+                  ))}
+                  {filteredList.length === 0 && (
+                    tr
+                      td colSpan=6 className=px-6 py-20 text-center text-sm font-bold text-[#B8B2AC] italic找不到相關紀錄td
+                    tr
+                  )}
+                tbody
+              table
+            div
+          div
+        )}
+
+        {activeTab === 'analytics' && (
+           年度分析頁面 
+          div className=space-y-6 animate-in fade-in duration-500 pb-12
+            div className=flex flex-col gap-4
+              div className=grid grid-cols-2 gap-4
+                div className=bg-white p-5 rounded-[2rem] border border-[#EBE6E1] flex flex-col items-center justify-center text-center
+                  Coffee className=text-[#BCCABE] mb-1 size={18} 
+                  p className=text-[9px] font-bold text-[#B8B2AC] uppercase tracking-widest年度總杯數p
+                  p className=text-2xl font-black text-[#6B645E]{stats.totalCups}p
+                div
+                div className=bg-[#E0E7E1] p-5 rounded-[2rem] text-[#7A8C7D] flex flex-col items-center justify-center text-center
+                  Sun className=mb-1 size={18} 
+                  p className=text-[9px] font-bold opacity-70 uppercase tracking-widest年度無飲天數p
+                  p className=text-2xl font-black{stats.noDrinkDaysTotal}p
+                div
+              div
+              div className=bg-[#D9B4A7] p-6 rounded-[2.5rem] text-white shadow-md relative overflow-hidden
+                Wallet className=absolute -right-4 -top-4 opacity-20 w-24 h-24 
+                div className=relative z-10 flex flex-col items-center
+                  p className=text-[10px] font-bold opacity-80 uppercase tracking-widest mb-1年度花費明細p
+                  div className=flex items-end gap-3 mb-1span className=text-4xl font-black${stats.totalSpend}spanspan className=text-[10px] font-bold opacity-80 mb-2實付spandiv
+                  div className=w-full h-[1px] bg-white30 my-3div
+                  div className=flex items-center gap-2Leaf size={14} className=opacity-90 span className=text-[12px] font-black tracking-wide已累計節省 ${stats.totalSaved} (環保杯折抵)spandiv
+                div
+              div
+            div
+            div className=grid grid-cols-1 lggrid-cols-2 gap-6
+              div className=bg-white rounded-[2.5rem] p-8 border border-[#EBE6E1]
+                h3 className=text-lg font-black mb-6 flex items-center gap-2Award size={20} className=text-[#EFC371]  店家排行h3
+                div className=space-y-3
+                  {stats.topShops.map(([name, count], i) = (
+                    div key={name} className=flex items-center justify-between p-4 bg-[#F9F8F6] rounded-2xlspan className=font-bold text-sm truncate{i+1}. {name}spanspan className=text-xs font-black text-[#BCCABE] whitespace-nowrap{count} 次spandiv
+                  ))}
+                  {stats.topShops.length === 0 && p className=text-center py-10 text-xs text-[#B8B2AC]目前尚無紀錄p}
+                div
+              div
+              div className=bg-white rounded-[2.5rem] p-8 border border-[#EBE6E1]
+                h3 className=text-lg font-black mb-6 flex items-center gap-2List size={20} className=text-[#8A9B8E]  品項排行h3
+                div className=space-y-3
+                  {stats.topItems.map(([name, count], i) = (
+                    div key={name} className=flex items-center justify-between p-4 bg-[#F2F4F2] rounded-2xlspan className=font-bold text-sm truncate{i+1}. {name}spanspan className=text-xs font-black text-[#8A9B8E] whitespace-nowrap{count} 次spandiv
+                  ))}
+                  {stats.topItems.length === 0 && p className=text-center py-10 text-xs text-[#B8B2AC]目前尚無紀錄p}
+                div
+              div
+            div
+            div className=bg-white rounded-[3rem] p-8 border border-[#EBE6E1]
+              h3 className=text-lg font-black mb-8 flex items-center gap-2BarChart3 size={20} className=text-[#BCCABE]  年度趨勢h3
+              div className=flex items-end justify-between h-40 gap-1 px-2
+                {stats.monthlyData.map((m, i) = {
+                  const maxCount = Math.max(...stats.monthlyData.map(d = d.count), 1);
+                  const height = (m.count  maxCount)  100;
+                  return (
+                    div key={i} className=flex-1 flex flex-col items-center group
+                      div className=w-full bg-[#BCCABE] rounded-t-md hoverbg-[#94A697] transition-all style={{ height `${height}%`, minHeight m.count  0  '4px'  '2px' }}div
+                      span className=text-[8px] font-bold text-[#B8B2AC] mt-2{i+1}月span
+                    div
+                  );
+                })}
+              div
+            div
+          div
+        )}
+      main
+
+      footer className=mt-12 text-center pb-12 opacity-30 text-[10px] font-black tracking-[0.4em] uppercase text-[#B8B2AC]2026 Sweet Handshake Drink Diaryfooter
+      style{`.no-scrollbar-webkit-scrollbar { display none; }.no-scrollbar { -ms-overflow-style none; scrollbar-width none; }`}style
+    div
+  );
+};
+
+export default App;
+
+
